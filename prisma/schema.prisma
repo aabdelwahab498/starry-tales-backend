@@ -1,0 +1,251 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  admin
+  editor
+  user
+}
+
+enum SubscriptionPlan {
+  free
+  family
+  premium
+}
+
+enum SubscriptionStatus {
+  active
+  expired
+  cancelled
+}
+
+enum OrderStatus {
+  pending
+  paid
+  processing
+  shipped
+  delivered
+  cancelled
+}
+
+enum OrderKind {
+  store
+  saas
+}
+
+enum PaymentStatus {
+  pending
+  success
+  failed
+}
+
+enum PaymentMethod {
+  instapay
+  vodafone_cash
+  bank_transfer
+  online_gateway
+}
+
+enum PaymentProvider {
+  manual
+  paymob
+  stripe
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  password  String
+  firstName String
+  lastName  String
+  role      UserRole @default(user)
+  isActive  Boolean  @default(true)
+
+  subscriptions Subscription[]
+  stories       Story[]
+  aiStories     AIStory[]
+  orders        Order[]
+  votes         Vote[]
+  drawingEntries DrawingEntry[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Subscription {
+  id     String           @id @default(uuid())
+  userId String
+  plan   SubscriptionPlan @default(free)
+  status SubscriptionStatus @default(active)
+
+  startDate DateTime @default(now())
+  endDate   DateTime
+
+  payment   Payment? @relation(fields: [paymentId], references: [id])
+  paymentId String?  @unique
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Story {
+  id          String  @id @default(uuid())
+  title       Json    // { en: "...", ar: "...", fr: "...", es: "...", de: "...", it: "..." }
+  content     Json    // same multilingual structure
+  description Json?   // same multilingual structure
+  coverImage  String?
+  isPublished Boolean @default(false)
+  views       Int     @default(0)
+  authorId    String
+
+  author User @relation(fields: [authorId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model AIStory {
+  id        String @id @default(uuid())
+  character String
+  ageRange  String
+  theme     String
+  language  String
+  content   String @db.Text
+  userId    String?
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Product {
+  id          String  @id @default(uuid())
+  name        Json    // multilingual
+  description Json?   // multilingual
+  price       Decimal @db.Decimal(10, 2)
+  stock       Int     @default(0)
+  image       String?
+  isActive    Boolean @default(true)
+
+  orderItems OrderItem[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Order {
+  id       String @id @default(uuid())
+  kind     OrderKind @default(store)
+  status   OrderStatus @default(pending)
+  total    Decimal @db.Decimal(10, 2)
+  currency String @default("EGP")
+  notes    String?
+
+  userId String?
+  guestEmail String?
+  guestName  String?
+  guestPhone String?
+
+  user       User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
+  orderItems OrderItem[]
+  payment    Payment?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model OrderItem {
+  id         String @id @default(uuid())
+  orderId    String
+  productId  String?
+  lineLabel  String?
+  quantity   Int
+  price      Decimal @db.Decimal(10, 2)
+
+  order   Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product? @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model BlogPost {
+  id          String  @id @default(uuid())
+  title       Json    // multilingual
+  content     Json    // multilingual
+  excerpt     Json?   // multilingual
+  slug        String  @unique
+  coverImage  String?
+  isPublished Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model DrawingEntry {
+  id          String @id @default(uuid())
+  title       String
+  description String?
+  imageUrl    String
+  userId      String
+
+  user  User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  votes Vote[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Vote {
+  id        String @id @default(uuid())
+  entryId   String
+  userId    String
+
+  entry DrawingEntry @relation(fields: [entryId], references: [id], onDelete: Cascade)
+  user  User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now())
+
+  @@unique([entryId, userId])
+}
+
+model ContactMessage {
+  id      String @id @default(uuid())
+  name    String
+  email   String
+  subject String
+  message String @db.Text
+  isRead  Boolean @default(false)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Payment {
+  id            String          @id @default(uuid())
+  orderId       String          @unique
+  amount        Decimal         @db.Decimal(10, 2)
+  currency      String          @default("EGP")
+  status        PaymentStatus   @default(pending)
+  method        PaymentMethod?
+  provider      PaymentProvider @default(manual)
+  metadata      Json?
+  paymobOrderId String?
+  transactionId String?
+
+  order        Order         @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  subscription Subscription?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
